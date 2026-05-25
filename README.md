@@ -1,5 +1,7 @@
 # OpenTofu + Floci Demo
 
+> **Disclaimer:** This project uses [OpenTofu](https://opentofu.org) and [Floci](https://github.com/floci-io/floci) as tools. It is not affiliated with, endorsed by, or officially associated with either project. All trademarks belong to their respective owners.
+
 Three `.tf` configs that **error on open-source Terraform** and work fine on OpenTofu.
 
 Runs entirely locally via [Floci](https://github.com/floci-io/floci) — a free, open-source AWS emulator. No cloud account. No API tokens. No cost.
