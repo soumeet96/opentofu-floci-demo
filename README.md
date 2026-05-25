@@ -1,0 +1,168 @@
+# OpenTofu + Floci Demo
+
+Three `.tf` configs that **error on open-source Terraform** and work fine on OpenTofu.
+
+Runs entirely locally via [Floci](https://github.com/floci-io/floci) — a free, open-source AWS emulator. No cloud account. No API tokens. No cost.
+
+---
+
+## Why OpenTofu?
+
+OpenTofu is the community fork of Terraform (Linux Foundation, MPL 2.0). The HCL syntax is the same. Most `.tf` files are interchangeable. But once you reach for these three features, the files are **no longer Terraform-compatible** — and that's the point.
+
+> HashiCorp moved Terraform to a Business Source License (BUSL) in 2023. OpenTofu stays open-source forever under MPL 2.0, governed by the community under the Linux Foundation.
+
+---
+
+## Feature 1 — Native State Encryption
+
+**File:** `infra/encryption.tf`
+
+Terraform open-source has **no** native state encryption. HashiCorp's "Hold Your Own Key" (HYOK) requires HCP Terraform — their paid cloud product.
+
+OpenTofu ships it out of the box.
+
+```hcl
+# infra/encryption.tf
+terraform {
+  encryption {
+    key_provider "pbkdf2" "local_key" {
+      passphrase = var.state_passphrase   # sourced via static eval (see Feature 2)
+      key_length    = 32
+      iterations    = 600000
+      hash_function = "sha512"
+    }
+    method "aes_gcm" "default" {
+      keys = key_provider.pbkdf2.local_key
+    }
+    state { method = method.aes_gcm.default }
+    plan  { method = method.aes_gcm.default }
+  }
+}
+```
+
+**What this does:** Every `tofu apply` writes AES-256-GCM encrypted state to S3. If someone gets your state bucket, they get ciphertext. Run `make demo-encrypt` to see it.
+
+**Terraform equivalent:** Not possible without paying for HCP Terraform.
+
+**KMS upgrade path:** Swap `key_provider "pbkdf2"` for `key_provider "aws_kms"` and point it at a real KMS key — same config structure, zero code change.
+
+---
+
+## Feature 2 — Variables in Backend & Encryption Blocks (Static Evaluation)
+
+**File:** `infra/backend.tf`
+
+Terraform throws `Error: Variables not allowed` for any `var.*` reference inside a `backend {}` block. Teams work around this with `-backend-config` CLI flags, wrapper scripts, and Terragrunt. OpenTofu 1.8 solves it natively.
+
+```hcl
+# infra/backend.tf — paste this into Terraform and run terraform init. It errors.
+terraform {
+  backend "s3" {
+    bucket = var.state_bucket  # Error: Variables not allowed  (Terraform)
+    key    = "demo/terraform.tfstate"
+    region = var.region        # Error: Variables not allowed  (Terraform)
+    ...
+  }
+}
+```
+
+**Terraform workaround teams actually use:**
+```sh
+terraform init \
+  -backend-config="region=us-east-1" \
+  -backend-config="bucket=my-state-bucket" \
+  -backend-config="key=demo/terraform.tfstate"
+# Repeated in every CI pipeline, wrapper script, and onboarding doc.
+```
+
+**OpenTofu:** Define once in `terraform.tfvars`. Used everywhere — including init-time blocks.
+
+```sh
+tofu init -var-file=terraform.tfvars   # variables resolved at init time
+```
+
+---
+
+## Feature 3 — `-exclude` Flag
+
+**Makefile target:** `make demo-exclude`
+
+Terraform's `-target` plans **only** the specified resource. When you want to plan everything except one resource, you have to `-target` every other resource manually — impossible at scale.
+
+OpenTofu ships the inverse: `-exclude`.
+
+```sh
+# OpenTofu — skip one resource (and anything that depends on it)
+tofu plan -exclude=aws_ssm_parameter.app_secret
+
+# Terraform equivalent — target every other resource by hand
+terraform plan \
+  -target=aws_kms_key.demo \
+  -target=aws_s3_bucket.app \
+  -target=aws_ssm_parameter.app_config
+  # ...and remember to update this list every time a new resource is added
+```
+
+In this demo, `app_secret` depends on `app_config`. OpenTofu's `-exclude` understands the dependency graph and skips both automatically — no manual dependency tracking.
+
+---
+
+## Quick Start
+
+**Prerequisites:** [Docker](https://www.docker.com/), [OpenTofu ≥ 1.8](https://opentofu.org/docs/intro/install/), [AWS CLI](https://aws.amazon.com/cli/) (for bootstrapping the state bucket)
+
+```sh
+# Clone and enter the project
+git clone https://github.com/your-handle/opentofu-floci-demo
+cd opentofu-floci-demo
+
+# Start Floci (local AWS on port 4566)
+make start
+
+# Init, plan, apply — all three features active
+make apply
+
+# Demo 1: see the encrypted state file
+make demo-encrypt
+
+# Demo 3: see -exclude in action
+make demo-exclude
+
+# Tear everything down
+make clean
+```
+
+---
+
+## What Gets Provisioned
+
+| Resource | Purpose |
+|---|---|
+| `aws_kms_key.demo` | KMS key for SSM SecureString |
+| `aws_s3_bucket.app` | Application bucket (separate from state bucket) |
+| `aws_ssm_parameter.app_config` | Plain SSM parameter |
+| `aws_ssm_parameter.app_secret` | SecureString — depends on `app_config`, used in `-exclude` demo |
+
+State is stored in an S3 bucket on Floci (`opentofu-demo-state`) and is AES-256-GCM encrypted by Feature 1.
+
+---
+
+## File Map
+
+```
+infra/
+├── backend.tf      ← Feature 2: var.* in backend block
+├── encryption.tf   ← Feature 1: state + plan encryption
+├── providers.tf    ← AWS provider pointing to Floci
+├── main.tf         ← KMS, S3, SSM resources (Feature 3 dependency lives here)
+├── variables.tf
+├── outputs.tf
+└── terraform.tfvars
+```
+
+---
+
+## License
+
+MIT

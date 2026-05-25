@@ -1,0 +1,4 @@
+region           = "us-east-1"
+environment      = "dev"
+state_bucket     = "opentofu-demo-state"
+state_passphrase = "replace-with-a-strong-passphrase"

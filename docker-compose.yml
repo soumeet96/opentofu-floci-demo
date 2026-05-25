@@ -1,0 +1,19 @@
+services:
+  floci:
+    image: floci/floci:latest
+    ports:
+      - "4566:4566"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - floci-data:/app/data
+    environment:
+      FLOCI_HOSTNAME: localhost
+      FLOCI_BASE_URL: http://localhost:4566
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4566/_floci/health"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+volumes:
+  floci-data:

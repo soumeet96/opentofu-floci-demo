@@ -1,0 +1,17 @@
+# OpenTofu / Terraform
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.backup
+*.tfplan
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Sensitive — copy terraform.tfvars.example and fill in your values
+infra/terraform.tfvars
+
+# macOS
+.DS_Store
