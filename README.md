@@ -165,6 +165,61 @@ infra/
 
 ---
 
+## Verified Output
+
+All three features were verified running against Floci locally.
+
+### `tofu init` — static evaluation in action
+Variables from `terraform.tfvars` resolve `var.region` and `var.state_bucket` inside the `backend {}` block at init time — something that errors in open-source Terraform.
+
+```
+Initializing the backend...
+Successfully configured the backend "s3"! OpenTofu will automatically
+use this backend unless the backend configuration changes.
+
+Initializing provider plugins...
+- Installing hashicorp/aws v5.100.0...
+
+OpenTofu has been successfully initialized!
+```
+
+### `tofu apply` — 4 resources created
+```
+aws_ssm_parameter.app_config: Creation complete after 1s [id=/dev/app/config]
+aws_kms_key.demo: Creation complete after 5s [id=99ae6ff5-7ed4-42cd-b3a8-0a9cf9911694]
+aws_ssm_parameter.app_secret: Creation complete after 0s [id=/dev/app/secret]
+
+Apply complete! Resources: 4 added, 0 changed, 0 destroyed.
+```
+
+### Feature 1 — State file is encrypted ciphertext, not JSON
+Downloading the raw `.tfstate` from S3 shows this instead of `{"version": 4, "resources": [...]}`:
+
+```
+00000000: 7b22 7365 7269 616c 223a 312c 226c 696e  {"serial":1,"lin
+00000050: 6572 2e70 626b 6466 322e 6c6f 6361 6c5f  er.pbkdf2.local_
+00000100: 6461 7461 223a 226c 7461 4e6e 6835 5241  data":"ltaNnh5RA
+00000110: 452f 4d31 7155 3951 7265 416a 3275 5665  E/M1qU9QreAj2uVe
+```
+
+The state payload is AES-256-GCM encrypted. The only readable metadata is the key provider reference needed to decrypt it.
+
+### Feature 3 — `-exclude` skips a resource and its dependents
+```sh
+tofu plan -exclude=aws_ssm_parameter.app_secret
+```
+
+```
+aws_kms_key.demo: Refreshing state...
+aws_s3_bucket.app: Refreshing state...
+aws_ssm_parameter.app_config: Refreshing state...
+# aws_ssm_parameter.app_secret — not even refreshed, fully excluded
+```
+
+Terraform has no equivalent. You would need to `-target` every other resource by name.
+
+---
+
 ## License
 
 MIT

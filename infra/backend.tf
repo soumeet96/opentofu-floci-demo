@@ -17,7 +17,7 @@ terraform {
     key    = "demo/terraform.tfstate"
     region = var.region # "Variables may not be used here." on Terraform
 
-    endpoints {
+    endpoints = {
       s3 = "http://localhost:4566"
     }
 
